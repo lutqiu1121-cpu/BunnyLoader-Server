@@ -38,6 +38,12 @@ public static class CandidateInjector
     public const string LayoutVanilla = "vanilla";
     public const string LayoutLegacy = "legacy";
 
+    /// <summary>R7 头宽 A/B：payload 头部插 1 个 0x00（头 3B）。其余字节一字不动。</summary>
+    public const string LayoutShiftP1 = "shiftP1";
+
+    /// <summary>R7 头宽 A/B：payload 头部删 1 个字节（头 1B）。其余字节一字不动。</summary>
+    public const string LayoutShiftM1 = "shiftM1";
+
     /// <summary>1.4.5 里 target 的「无目标」值。</summary>
     private const ushort NoTarget = 255;
 
@@ -52,10 +58,63 @@ public static class CandidateInjector
     /// FollowUp 是需要紧跟主帧发出的配套帧（例如 21 之后补 22）。
     /// </summary>
     public static List<(int Index, byte Id, string Note, byte[] Frame, byte[]? FollowUp)> Build(
-        int spawnTileX, int spawnTileY, string layout = LayoutLegacy)
-        => layout == LayoutLegacy
-            ? BuildLegacy(spawnTileX, spawnTileY)
-            : BuildVanilla(spawnTileX, spawnTileY);
+        int spawnTileX, int spawnTileY, string layout = LayoutVanilla)
+        => layout switch
+        {
+            LayoutLegacy => BuildLegacy(spawnTileX, spawnTileY),
+            LayoutShiftP1 => BuildShifted(spawnTileX, spawnTileY, +1),
+            LayoutShiftM1 => BuildShifted(spawnTileX, spawnTileY, -1),
+            _ => BuildVanilla(spawnTileX, spawnTileY),
+        };
+
+    /// <summary>
+    /// R7 头宽 A/B：只取 vanilla 的 21 最简帧与 23 满血最简帧，对 payload 头部
+    /// 插/删恰好 1 个字节，其余字节（含坐标 f32、flags、netId）完全不动。
+    /// 每轮只发 2 帧，屏幕上最多一只怪 + 一个掉落物，单变量可读。
+    /// </summary>
+    private static List<(int, byte, string, byte[], byte[]?)> BuildShifted(
+        float spawnTileX, float spawnTileY, int delta)
+    {
+        float px = spawnTileX * 16f + 8f;
+        float py = spawnTileY * 16f + 8f;
+
+        byte[] item = SyncItem(px, py, flags: 0, withTrailers: false);
+        byte[] npc = SyncNpc(px, py, fullHealth: true, ai0: 0f, life: 0);
+
+        string tag = delta > 0 ? "头宽3B(+1)" : "头宽1B(-1)";
+        var list = new List<(int, byte, string, byte[], byte[]?)>();
+        list.Add((1, MessageId.ItemDrop,
+            $"R7 21 SyncItem {tag}：仅 payload 头部位移，其余字节不动",
+            Codec.Frame(MessageId.ItemDrop, ShiftPayload(item, delta)),
+            null));
+        list.Add((2, MessageId.NpcUpdate,
+            $"R7 23 SyncNpc {tag}：仅 payload 头部位移，其余字节不动",
+            Codec.Frame(MessageId.NpcUpdate, ShiftPayload(npc, delta)),
+            null));
+        return list;
+    }
+
+    /// <summary>
+    /// delta = +1 → 头部插 0x00；delta = -1 → 删掉第 1 个字节。
+    /// 只动这一个字节，不重排任何字段、不改任何值。
+    /// </summary>
+    private static byte[] ShiftPayload(byte[] payload, int delta)
+    {
+        if (delta == +1)
+        {
+            var b = new byte[payload.Length + 1];
+            b[0] = 0x00;
+            Buffer.BlockCopy(payload, 0, b, 1, payload.Length);
+            return b;
+        }
+        if (delta == -1)
+        {
+            var b = new byte[payload.Length - 1];
+            Buffer.BlockCopy(payload, 1, b, 0, b.Length);
+            return b;
+        }
+        return payload;
+    }
 
     private static List<(int, byte, string, byte[], byte[]?)> BuildVanilla(float spawnTileX, float spawnTileY)
     {

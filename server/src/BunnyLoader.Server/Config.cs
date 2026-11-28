@@ -137,6 +137,22 @@ public sealed class ServerConfig
             EnvNotes.Add($"LOG_LEVEL={Logging.Level}");
         }
 
+        // 发布版由 start.sh 默认关掉实验候选帧与 dll 探针；
+        // 内部取证时设 EXPERIMENT_ENABLED=true / ANALYSIS_ENABLED=true 即可，不用改 config 文件。
+        string? experimentEnabled = Env("EXPERIMENT_ENABLED");
+        if (!string.IsNullOrWhiteSpace(experimentEnabled))
+        {
+            Experiment.Enabled = ParseBool(experimentEnabled, "EXPERIMENT_ENABLED");
+            EnvNotes.Add($"EXPERIMENT_ENABLED={Experiment.Enabled}");
+        }
+
+        string? analysisEnabled = Env("ANALYSIS_ENABLED");
+        if (!string.IsNullOrWhiteSpace(analysisEnabled))
+        {
+            Analysis.Enabled = ParseBool(analysisEnabled, "ANALYSIS_ENABLED");
+            EnvNotes.Add($"ANALYSIS_ENABLED={Analysis.Enabled}");
+        }
+
         string? experimentLayout = Env("EXPERIMENT_LAYOUT");
         if (!string.IsNullOrWhiteSpace(experimentLayout))
         {
@@ -492,8 +508,8 @@ public sealed class ServerConfig
             throw new InvalidDataException($"experiment.initialDelayMs 应在 0..120000，当前 {Experiment.InitialDelayMs}");
         if (Experiment.IntervalMs < 100 || Experiment.IntervalMs > 60000)
             throw new InvalidDataException($"experiment.intervalMs 应在 100..60000，当前 {Experiment.IntervalMs}");
-        if (Experiment.Layout is not ("vanilla" or "legacy"))
-            throw new InvalidDataException($"experiment.layout 只能是 vanilla/legacy，当前 {Experiment.Layout}");
+        if (Experiment.Layout is not ("vanilla" or "legacy" or "shiftP1" or "shiftM1"))
+            throw new InvalidDataException($"experiment.layout 只能是 vanilla/legacy/shiftP1/shiftM1，当前 {Experiment.Layout}");
         if (string.IsNullOrWhiteSpace(Analysis.Output))
             throw new InvalidDataException("analysis.output 不能为空");
 

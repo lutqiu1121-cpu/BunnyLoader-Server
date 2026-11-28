@@ -4,17 +4,26 @@ A standalone, incremental server implementation for the Bunny Loader-modified Te
 
 ## Status
 
-R5 connection and world-entry flow is regression-tested. The current R6 implementation includes an in-memory tile overlay, per-player SSC profile persistence and override, and world-file discovery. Item drops, enemies, projectiles, damage, buffs, and chests are **not implemented** because exact serialization for this modified mobile client has not been established. Do not assume vanilla TShock packet layouts apply.
+R5 connection and world-entry flow is regression-tested. The current R6 implementation includes an in-memory tile overlay, per-player SSC profile persistence and override, and world-file discovery. Item drops and NPC sync are under verification against the 1.4.5 / release 326 wire layout; projectiles, damage, buffs, and chests are **not implemented**.
 
 ## Use
 
-Download `bunny-loader-server-panel.zip` from [GitHub Releases](https://github.com/lutqiu1121-cpu/BunnyLoader-Server/releases/tag/panel), extract it to the server root, and use the panel's .NET 8 runtime. Put the world file at `world.wld`, `world/world.wld`, or as the only `.wld` file in `world/`.
+Download `bunny-loader-server-panel.zip` from [GitHub Releases](https://github.com/lutqiu1121-cpu/BunnyLoader-Server/releases/tag/panel) and extract it to the server root. Put the world file at `world.wld`, `world/world.wld`, or as the only `.wld` file in `world/`; with no world file the server builds a flat world.
 
-**Startup command is a compatibility contract. Do not change its spelling, port, or wrapping:**
+**启动命令：sh start.sh**
 
-```bash
-mise use -g dotnet@8.0.408 && env WORLD_FILE=world.wld dotnet BunnyLoader.Server.dll --port 32054
-```
+That single line is the whole panel command. `start.sh` adapts to the host: it pins .NET 8 when `mise` is present, verifies that `dotnet` is actually executable (an unbound mise shim is not), falls back to common absolute paths, enables roll-forward when only .NET 9/10 is installed, respects `SERVER_PORT` / `PORT`, and never forces a `WORLD_FILE` onto a deployment that does not have one. Experiment candidate frames and the offline dll probe are **off by default** in release deployments.
+
+| Host | Startup command |
+|---|---|
+| Any Linux panel (recommended) | `sh start.sh` |
+| Panel assigns the port | `SERVER_PORT=xxxxx sh start.sh` or `sh start.sh --port xxxxx` |
+| Plain runtime container / no shell wrapper | `dotnet BunnyLoader.Server.dll --port 7777` |
+| mise image without a global default | `mise exec dotnet@8 -- dotnet BunnyLoader.Server.dll --port 7777` |
+| Windows | `dotnet BunnyLoader.Server.dll --port 7777` |
+| Legacy 简幻云 AIO fallback | `mise use -g dotnet@8.0.408 && env WORLD_FILE=world.wld dotnet BunnyLoader.Server.dll --port 32054` |
+
+Protocol取证 mode (internal use only): `EXPERIMENT_ENABLED=true ANALYSIS_ENABLED=true sh start.sh`. To accept a vanilla client instead of the Bunny Loader client, set `PROOF_MODE=off`.
 
 Player profiles are stored under `Players/<player-name>.plr`. The archive includes a generated, synthetic default template. Back up `Players/` and the world file before testing. This is experimental server software, not a production Terraria server replacement.
 

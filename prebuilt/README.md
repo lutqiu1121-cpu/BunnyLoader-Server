@@ -13,13 +13,17 @@
   下载最新 ZIP 后，以 ZIP 内 DLL 的实际 SHA-256 为准。
 - 部署说明：[../docs/panel-deploy.md](../docs/panel-deploy.md)
 
-**R5～R9 启动命令红线（逐字一致）：**
+**启动命令：sh start.sh**（发布版唯一入口，面板只填这一句）
+
+`start.sh` 自带 .NET 版本绑定、dotnet 可执行性校验、9/10 roll-forward、端口优先级和世界文件发现，
+适配简幻云 AIO / 纯 runtime 容器 / 自带 dotnet 的面板 / Windows 裸 dotnet 等多种宿主。
+实验候选帧与 dll 探针在发布部署默认关闭；取证时设 `EXPERIMENT_ENABLED=true`。
+
+简幻云 AIO 回退（R5～R9 红线原文，逐字）：
 
 ```bash
 mise use -g dotnet@8.0.408 && env WORLD_FILE=world.wld dotnet BunnyLoader.Server.dll --port 32054
 ```
-
-`start.sh` 只保留给 R10 阶段，R5～R9 期间不要用它当启动入口。
 
 ## 包内文件
 
@@ -31,7 +35,7 @@ BunnyLoader.Server                   可选：直接 ./ 运行
 Players/.template.plr                动态档案的模板（新玩家用它生成开荒档）
 config/server.json                   可选
 testdata/handshake-vectors.json      自检用
-start.sh                             R10 才允许用的入口脚本
+start.sh                             发布版唯一入口（面板填 sh start.sh）
 ```
 
 运行时会在同目录自动建 `Players/<玩家名>.plr`（首次登录即建，退出时写回）。

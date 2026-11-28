@@ -1,21 +1,45 @@
-# 极简部署（简幻云 AIO 镜像 v1，自带 .NET 8）
+# 部署（发布版 · 多宿主）
 
-> ⛔ **R5～R9 阶段启动命令红线（逐字一致，禁止任何变体）**
+> **启动命令：sh start.sh** —— 面板里只填这一句，保存即可，以后覆盖 zip 也不会丢。
+>
+> R5～R9 那条「逐字红线」是**简幻云 AIO 专用**：`mise use -g dotnet@8.0.408 && env WORLD_FILE=world.wld dotnet BunnyLoader.Server.dll --port 32054`。
+> 它的问题是面板「自动更新服务器端口等信息」会把 `mise use -g` 前缀冲掉，
+> 而 PATH 上的 `dotnet` 是没绑版本的空 shim，直接报
+> `No version is set for shim: dotnet` 退出。发布版把版本绑定收进 `start.sh`，不再依赖人记住前缀。
+>
+> `start.sh` 同时适配：mise 镜像 / 纯 .NET runtime 容器 / 自带 dotnet 的面板 /
+> 只有 .NET 9-10（roll-forward）/ 面板分配端口 / 世界文件在 `world/` 子目录 / 没有 `.wld` 用内置平坦世界。
+> 实验候选帧与 dll 探针在发布部署里默认关闭；取证时显式 `EXPERIMENT_ENABLED=true`。
+
+> 你只需要：**上传一个 zip → 解压 → 粘贴 `sh start.sh` → 看控制台**。不需要 SSH，不需要装东西。
+> 当前状态：握手、世界头、分块、SSC 档案、进图都已通过；21/23 同步包仍在真机复核。
+
+---
+
+## 0. 不同服务端怎么填启动项
+
+| 宿主 | 面板启动命令 |
+|---|---|
+| 任意 Linux 面板（推荐） | `sh start.sh` |
+| 面板分配端口 | `SERVER_PORT=端口 sh start.sh` 或 `sh start.sh --port 端口` |
+| 纯 runtime 容器 / 不给包 shell | `dotnet BunnyLoader.Server.dll --port 7777` |
+| mise 镜像没设全局默认 | `mise exec dotnet@8 -- dotnet BunnyLoader.Server.dll --port 7777` |
+| Windows | `dotnet BunnyLoader.Server.dll --port 7777` |
+| 简幻云 AIO 旧版回退 | `mise use -g dotnet@8.0.408 && env WORLD_FILE=world.wld dotnet BunnyLoader.Server.dll --port 32054` |
+
+- 端口优先级：`--port` > `SERVER_PORT` / `PORT` > 默认 `32054`。
+- 世界文件：调用方设了 `WORLD_FILE` 就完全尊重；否则只在文件真实存在时补 `world.wld` 或 `world/world.wld`；都没有就让程序用内置平坦世界。**不会硬塞一个不存在的路径**。
+- 接原版客户端（非 Bunny Loader）：`PROOF_MODE=off`。接 BL 客户端保持默认。
+- 内部取证：`EXPERIMENT_ENABLED=true ANALYSIS_ENABLED=true sh start.sh`。
+
+> ⛔ R5～R9 历史红线（逐字一致，仅简幻云 AIO 回退用）：
 >
 > ```bash
 > mise use -g dotnet@8.0.408 && env WORLD_FILE=world.wld dotnet BunnyLoader.Server.dll --port 32054
 > ```
 >
-> 交付前自检三条：① 端口必须是 `32054`；② 世界文件必须是 `world.wld`（不是 `块状的小屋.wld`）；
-> ③ 不得出现 `sh start.sh`、不得出现 `sh -c '...'` 包裹、不得省略 `mise use -g dotnet@8.0.408 &&` 前缀。
-> R5 两轮实测都因为写成 `sh -c 'WORLD_FILE=块状的小屋.wld sh start.sh'` 而违规，
-> 本文档下面所有形如 `sh start.sh` / `sh -c '...'` 的写法都是 **R3 以前的历史记录**，
-> R5～R9 期间**一律不得**用作启动入口。
-
-> 你只需要：**上传一个 zip → 解压 → 粘贴上面那条红线命令 → 看控制台**。
-> 不需要 SSH，不需要装任何东西。
-> 当前是 **R5**：握手、世界头、分块、进图都已通过；卡在进图后摇杆锁死。
-> 本轮（R5 第三轮）是**诊断轮**：只加日志，不改 id:4 的任何字节。
+> 下面 §2 之后大量 `sh -c '... sh start.sh'` 是 R3 以前的实验记录；R10 起 `start.sh` 已是正式入口，
+> 那些写法合法，但端口与世界文件路径要按你自己的宿主替换，别照抄 `块状的小屋.wld`。
 
 ---
 
@@ -36,35 +60,45 @@ testdata/handshake-vectors.json   ← 自检用
 start.sh                          ← R10 才允许用的启动入口，R5～R9 期间不要用
 ```
 
-## 2. 启动命令
+## 2. 启动命令（发布版）
 
-**R5～R9 唯一合规写法（复制粘贴，不要改任何字符）：**
+**启动命令：sh start.sh**
+
+就这一句。脚本自己做四件事：
+
+1. 有 `mise` 就绑 .NET（先 `8.0.408`，退 `8.0`，再退 `8`）；没有 mise 直接跳过；
+2. 找**真正能跑**的 `dotnet`（PATH → `mise which` → 常见绝对路径，逐个 `--version` 验），
+   空 shim 不算；只装了 9/10 时自动开 `DOTNET_ROLL_FORWARD=Major`；
+3. 世界文件不硬设：调用方给了就尊重，否则只在 `world.wld` / `world/world.wld` 真实存在时补；
+4. 端口：`--port` > `SERVER_PORT` / `PORT` > `32054`；自检类参数不追加端口。
+
+启动后会打一行 `entrypoint: ...`，把实际生效的 dotnet 版本、`WORLD_FILE`、实验开关全列出来，
+换宿主排错看这一行就够。
+
+**取证 / 回退开关**
 
 ```bash
-# ⛔ 历史记录（R3 以前）：R5～R9 期间禁止使用，合规命令只有 §2 那条 mise+env 写法
+EXPERIMENT_ENABLED=true ANALYSIS_ENABLED=true sh start.sh   # 内部：发 21/23 候选 + 扫 dll
+PROOF_MODE=off sh start.sh                                  # 接原版客户端
+EXPERIMENT_LAYOUT=legacy sh start.sh                        # 候选回退到 v2 八帧对照
+```
+
+**简幻云 AIO 一键回退（R5～R9 红线原文，逐字）：**
+
+```bash
 mise use -g dotnet@8.0.408 && env WORLD_FILE=world.wld dotnet BunnyLoader.Server.dll --port 32054
 ```
 
-各段含义：`mise use -g dotnet@8.0.408` 固定运行时版本 → `env WORLD_FILE=world.wld` 指定面板根目录的世界文件 →
-`dotnet BunnyLoader.Server.dll --port 32054` 启动并监听 32054。
-
-**以下全部是历史记录（R3 以前），R5～R9 期间禁止使用：**
-
-- `sh start.sh`（脚本入口，R10 工程化阶段才允许，且必须先通过等价性论证）
-- `dotnet BunnyLoader.Server.dll --port 分配端口`（缺 mise 前缀、缺 WORLD_FILE）
-- 任何 `sh -c '...'` 包裹
-
-**兜底 —— `dotnet: command not found` 时：**
+**其他宿主**
 
 ```bash
-sh -c 'D=$(command -v dotnet || true); [ -n "$D" ] || D=$(ls /usr/bin/dotnet /usr/local/bin/dotnet /usr/share/dotnet/dotnet "$HOME/.dotnet/dotnet" "$HOME/.local/share/mise/shims/dotnet" 2>/dev/null | head -1); [ -n "$D" ] || { echo "dotnet not found"; exit 127; }; echo "using $D"; exec "$D" BunnyLoader.Server.dll --port 分配端口'
+dotnet BunnyLoader.Server.dll --port 7777                                  # 纯 runtime / Windows
+mise exec dotnet@8 -- dotnet BunnyLoader.Server.dll --port 7777           # mise 没设全局默认
+SERVER_PORT=25565 sh start.sh                                              # 面板分配端口
 ```
 
-**镜像是 mise 管理 .NET 时：**
-
-```bash
-mise exec dotnet@8.0 -- dotnet BunnyLoader.Server.dll --port 分配端口
-```
+> 下面 §3 起大量 `sh -c '... sh start.sh'` 是 R3～R9 的实验记录，R10 起合法，
+> 但里面的 `块状的小屋.wld`、固定端口都是当时那台机器的值，别照抄。
 
 ## 3. 端口
 
@@ -691,8 +725,10 @@ conn.open
 
 ## 8. 常见问题
 
-**Q1：`dotnet: command not found`** → 先确认 `mise use -g dotnet@8.0.408` 是否执行成功（红线命令前半段），
-不要退回到 `sh start.sh`（R5～R9 期间禁止）。
+**Q1：`No version is set for shim: dotnet` / `dotnet: command not found`** → 发布版直接填 `sh start.sh`，
+脚本会自己绑版本并验证 `--version`。看启动那行 `entrypoint:` 确认实际用的 dotnet。
+实在不行用 `mise exec dotnet@8 -- dotnet BunnyLoader.Server.dll --port 端口`。
+（R5～R9 期间确实禁止 `sh start.sh`，R10 起它已是正式入口。）
 
 **Q2：想确认镜像里有没有 .NET**
 
