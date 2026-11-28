@@ -144,6 +144,13 @@ public sealed class ServerConfig
             EnvNotes.Add($"EXPERIMENT_LAYOUT={Experiment.Layout}");
         }
 
+        string? quietId5 = Env("ID5_QUIET");
+        if (!string.IsNullOrWhiteSpace(quietId5))
+        {
+            Experiment.QuietId5Logs = quietId5.Trim() is "1" or "true" or "yes";
+            EnvNotes.Add($"ID5_QUIET={Experiment.QuietId5Logs}");
+        }
+
         string? proofMode = Env("PROOF_MODE");
         if (!string.IsNullOrWhiteSpace(proofMode))
         {
@@ -643,6 +650,14 @@ public sealed class ExperimentSection
     /// </summary>
     [JsonPropertyName("layout")]
     public string Layout { get; set; } = "vanilla";
+
+    /// <summary>
+    /// true 时把 SSC 覆盖的 id:5 逐帧 frame.send 降为 Debug（每 50 帧留一条 Info）。
+    /// 默认 false：CI 的 build.yml 按 frame.send 行数统计 id:5 ≥97，降级别会误判。
+    /// 真机排查刷屏时才开：环境变量 ID5_QUIET=true。
+    /// </summary>
+    [JsonPropertyName("quietId5Logs")]
+    public bool QuietId5Logs { get; set; } = false;
 }
 
 public sealed class ModEntry

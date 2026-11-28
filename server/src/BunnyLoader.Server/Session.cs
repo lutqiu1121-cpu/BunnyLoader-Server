@@ -1348,9 +1348,13 @@ internal sealed class Session : ISessionTicker
         _framesOut[frame[2]]++;
 
         // SSC 装备覆盖会连发数百帧 id:5，逐帧 info 会把实验观察窗口刷爆
-        // （上一轮 326 行 frame.send 把 probe 前后全淹了）。每 50 帧保留一条，
-        // 其余降为 Debug；计数、capture、实际发送都不受影响。
-        bool logFrame = ShouldLogFrame(frame[2], _framesOut[frame[2]]);
+        // （上一轮 326 行 frame.send 把 probe 前后全淹了）。
+        // 但 CI 的 build.yml 用 frame.send 的**行数**统计 id:5 下发量（≥97），
+        // 降级别会让它误判成「只有 12 帧」。所以降噪默认关闭，
+        // 只有真机排查时设 ID5_QUIET=true / experiment.quietId5Logs=true 才生效。
+        // 计数、capture、实际发送在两种模式下都不受影响。
+        bool logFrame = ShouldLogFrame(frame[2], _framesOut[frame[2]],
+            _config.Experiment.QuietId5Logs);
         var fields = new (string Key, object? Value)[]
         {
             ("conn", _id),
@@ -1367,8 +1371,8 @@ internal sealed class Session : ISessionTicker
             _log.Debug("frame.send", fields);
     }
 
-    private static bool ShouldLogFrame(byte id, int seq)
-        => id != MessageId.SyncEquipment || seq == 1 || seq % 50 == 0;
+    private static bool ShouldLogFrame(byte id, int seq, bool quiet)
+        => !quiet || id != MessageId.SyncEquipment || seq == 1 || seq % 50 == 0;
 
     /// <summary>
     /// 选本次连接用哪种消息 3。
