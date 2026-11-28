@@ -1088,25 +1088,41 @@ internal sealed class Session : ISessionTicker
 
             int sx = _wld?.SpawnTileX ?? _config.World.SpawnTileX;
             int sy = _wld?.SpawnTileY ?? _config.World.SpawnTileY;
-            var candidates = Experiment.CandidateInjector.Build(sx, sy);
-            _log.Info("experiment.ready", ("conn", _id), ("count", candidates.Count));
+            string layout = _config.Experiment.Layout;
+            var candidates = Experiment.CandidateInjector.Build(sx, sy, layout);
+            _log.Info("experiment.ready", ("conn", _id),
+                ("count", candidates.Count), ("layout", layout),
+                ("source", "1.4.5.7/326 字段顺序"),
+                ("criterion", "窗口内全量入帧变化，不再只等同 id 回帧"));
 
             foreach (var c in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 _lastCandidateIdx = c.Index;
 
-                int before = TotalInbound();
+                int[] before = (int[])_framesIn.Clone();
                 _log.Info("experiment.candidate", ("conn", _id),
                     ("idx", c.Index), ("id", c.Id), ("len", c.Frame.Length - 3),
                     ("note", c.Note), ("hex", Codec.Hex(c.Frame.AsSpan(3), 64)));
                 await SendAsync(stream, c.Frame, cancellationToken);
+
+                if (c.FollowUp is not null)
+                {
+                    _log.Info("experiment.candidate.followup", ("conn", _id),
+                        ("idx", c.Index), ("id", c.FollowUp[2]),
+                        ("len", c.FollowUp.Length - 3),
+                        ("hex", Codec.Hex(c.FollowUp.AsSpan(3), 32)));
+                    await SendAsync(stream, c.FollowUp, cancellationToken);
+                }
+
                 _log.Info("experiment.candidate.sent", ("conn", _id), ("idx", c.Index));
 
                 await Task.Delay(_config.Experiment.IntervalMs, cancellationToken);
                 _log.Info("experiment.probe", ("conn", _id), ("idx", c.Index),
-                    ("deltaIn", TotalInbound() - before),
-                    ("hits", $"21:{_framesIn[21]} 23:{_framesIn[23]} 24:{_framesIn[24]} 44:{_framesIn[44]}"));
+                    ("deltaIn", TotalInbound() - Sum(before)),
+                    ("inIds", InboundDelta(before, _framesIn)),
+                    ("echo", $"21:{_framesIn[21]} 23:{_framesIn[23]} 22:{_framesIn[22]} 39:{_framesIn[39]} 151:{_framesIn[151]}"),
+                    ("alive", !cancellationToken.IsCancellationRequested));
             }
 
             _log.Info("experiment.done", ("conn", _id), ("count", candidates.Count));
@@ -1130,6 +1146,31 @@ internal sealed class Session : ISessionTicker
         for (int i = 0; i < _framesIn.Length; i++)
             n += _framesIn[i];
         return n;
+    }
+
+    private static int Sum(int[] counts)
+    {
+        int n = 0;
+        for (int i = 0; i < counts.Length; i++)
+            n += counts[i];
+        return n;
+    }
+
+    /// <summary>
+    /// 窗口内新增的入帧，按消息号列成 "13:1 22:1 151:1"。
+    /// 21/23 是单向 s2c，客户端认了未必回同 id，认下的反应可能出现在
+    /// 22 / 39 / 151 / 28 / 13 等任意槽位，所以必须看全量差集。
+    /// </summary>
+    private static string InboundDelta(int[] before, int[] after)
+    {
+        var parts = new List<string>();
+        for (int id = 0; id < before.Length; id++)
+        {
+            int d = after[id] - before[id];
+            if (d > 0)
+                parts.Add($"{id}:{d}");
+        }
+        return parts.Count == 0 ? "-" : string.Join(" ", parts);
     }
 
     private async Task SscCoverageLoopAsync(NetworkStream stream, CancellationToken cancellationToken)
@@ -1306,15 +1347,28 @@ internal sealed class Session : ISessionTicker
         _capture?.ToClient(frame);
         _framesOut[frame[2]]++;
 
-        _log.Info("frame.send",
+        // SSC 装备覆盖会连发数百帧 id:5，逐帧 info 会把实验观察窗口刷爆
+        // （上一轮 326 行 frame.send 把 probe 前后全淹了）。每 50 帧保留一条，
+        // 其余降为 Debug；计数、capture、实际发送都不受影响。
+        bool logFrame = ShouldLogFrame(frame[2], _framesOut[frame[2]]);
+        var fields = new (string Key, object? Value)[]
+        {
             ("conn", _id),
             ("id", frame[2]),
             ("name", Messages.Name(frame[2])),
             ("len", frame.Length),
             ("payloadLen", frame.Length - 3),
             ("seq", _framesOut[frame[2]]),
-            ("hex", Codec.Hex(frame.AsSpan(3), frame.Length - 3 <= 64 ? frame.Length - 3 : 24)));
+            ("hex", Codec.Hex(frame.AsSpan(3), frame.Length - 3 <= 64 ? frame.Length - 3 : 24)),
+        };
+        if (logFrame)
+            _log.Info("frame.send", fields);
+        else
+            _log.Debug("frame.send", fields);
     }
+
+    private static bool ShouldLogFrame(byte id, int seq)
+        => id != MessageId.SyncEquipment || seq == 1 || seq % 50 == 0;
 
     /// <summary>
     /// 选本次连接用哪种消息 3。

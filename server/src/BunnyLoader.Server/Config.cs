@@ -137,6 +137,13 @@ public sealed class ServerConfig
             EnvNotes.Add($"LOG_LEVEL={Logging.Level}");
         }
 
+        string? experimentLayout = Env("EXPERIMENT_LAYOUT");
+        if (!string.IsNullOrWhiteSpace(experimentLayout))
+        {
+            Experiment.Layout = experimentLayout.Trim();
+            EnvNotes.Add($"EXPERIMENT_LAYOUT={Experiment.Layout}");
+        }
+
         string? proofMode = Env("PROOF_MODE");
         if (!string.IsNullOrWhiteSpace(proofMode))
         {
@@ -478,6 +485,8 @@ public sealed class ServerConfig
             throw new InvalidDataException($"experiment.initialDelayMs 应在 0..120000，当前 {Experiment.InitialDelayMs}");
         if (Experiment.IntervalMs < 100 || Experiment.IntervalMs > 60000)
             throw new InvalidDataException($"experiment.intervalMs 应在 100..60000，当前 {Experiment.IntervalMs}");
+        if (Experiment.Layout is not ("vanilla" or "legacy"))
+            throw new InvalidDataException($"experiment.layout 只能是 vanilla/legacy，当前 {Experiment.Layout}");
         if (string.IsNullOrWhiteSpace(Analysis.Output))
             throw new InvalidDataException("analysis.output 不能为空");
 
@@ -626,6 +635,14 @@ public sealed class ExperimentSection
 
     [JsonPropertyName("intervalMs")]
     public int IntervalMs { get; set; } = 1000;
+
+    /// <summary>
+    /// vanilla = 按 1.4.5.7/326 字段顺序构造 21/23（当前默认）；
+    /// legacy = 回退到 v2 的 8 个长度扫描候选，便于同包 A/B 对照。
+    /// 也可用环境变量 EXPERIMENT_LAYOUT 覆盖。
+    /// </summary>
+    [JsonPropertyName("layout")]
+    public string Layout { get; set; } = "vanilla";
 }
 
 public sealed class ModEntry
