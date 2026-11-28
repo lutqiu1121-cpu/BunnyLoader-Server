@@ -52,7 +52,7 @@ public static class CandidateInjector
     /// FollowUp 是需要紧跟主帧发出的配套帧（例如 21 之后补 22）。
     /// </summary>
     public static List<(int Index, byte Id, string Note, byte[] Frame, byte[]? FollowUp)> Build(
-        int spawnTileX, int spawnTileY, string layout = LayoutVanilla)
+        int spawnTileX, int spawnTileY, string layout = LayoutLegacy)
         => layout == LayoutLegacy
             ? BuildLegacy(spawnTileX, spawnTileY)
             : BuildVanilla(spawnTileX, spawnTileY);
