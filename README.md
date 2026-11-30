@@ -48,6 +48,8 @@
 
 ## 快速开始
 
+v0.9 服务器需要具备 **.NET 8（net8）运行环境**；发布包不包含 .NET 运行时本身。服务器还需要可用的 Python 3，用于启动代理和管理工具。
+
 1. 从 Releases 下载 `bunny-loader-server-panel.zip`
 2. 解压至面板 / 服务器目录，保持目录结构
 3. 启动命令：`sh start.sh`
