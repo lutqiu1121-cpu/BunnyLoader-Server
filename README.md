@@ -1,64 +1,144 @@
-# BunnyLoader Server
+# BunnyLoader-Server
 
-A standalone, incremental server implementation for the Bunny Loader-modified Terraria mobile client. This repository contains independent server code and protocol observations; it does not include Terraria or Bunny Loader source code.
+> 面向 BunnyLoader 修改版 Terraria 移动客户端的独立模组联机服务端
 
-## Status
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Status: v0.9 Beta](https://img.shields.io/badge/Status-v0.9%20Beta-orange.svg)](https://github.com/lutqiu1121-cpu/BunnyLoader-Server/releases) ![Runtime: Python 3 / .NET](https://img.shields.io/badge/Runtime-Python%203%20%2F%20.NET-lightgrey.svg)
 
-R5 connection and world-entry flow is regression-tested. The current R6 implementation includes an in-memory tile overlay, per-player SSC profile persistence and override, and world-file discovery. Item drops and NPC sync are under verification against the 1.4.5 / release 326 wire layout; projectiles, damage, buffs, and chests are **not implemented**.
+将模组联机的权威逻辑置于服务器进程：客户端连入服务器地址即可参与模组联机，**不依赖任一移动设备常驻作为主机**，亦不依赖内网穿透或同一局域网。
 
-## Use
+> **当前版本 v0.9 Beta。** 服务端可启动，握手、模组清单校验、顺序对齐与模组帧收发均已实现；**客户端对服务端下行模组帧的兼容性尚未完成真机验证**。请勿视为稳定版。
 
-Download `bunny-loader-server-panel.zip` from [GitHub Releases](https://github.com/lutqiu1121-cpu/BunnyLoader-Server/releases/tag/panel) and extract it to the server root. Put the world file at `world.wld`, `world/world.wld`, or as the only `.wld` file in `world/`; with no world file the server builds a flat world.
+## 目录
 
-**启动命令：sh start.sh**
+- [项目定位](#项目定位)
+- [状态矩阵](#状态矩阵)
+- [快速开始](#快速开始)
+- [配置](#配置)
+- [模组管理](#模组管理)
+- [一致性设计](#一致性设计)
+- [架构与实现边界](#架构与实现边界)
+- [路线图](#路线图)
+- [已知限制](#已知限制)
+- [参与测试](#参与测试)
+- [许可与第三方](#许可与第三方)
 
-That single line is the whole panel command. `start.sh` adapts to the host: it pins .NET 8 when `mise` is present, verifies that `dotnet` is actually executable (an unbound mise shim is not), falls back to common absolute paths, enables roll-forward when only .NET 9/10 is installed, respects `SERVER_PORT` / `PORT`, and never forces a `WORLD_FILE` onto a deployment that does not have one. Experiment candidate frames and the offline dll probe are **off by default** in release deployments.
+## 项目定位
 
-| Host | Startup command |
-|---|---|
-| Any Linux panel (recommended) | `sh start.sh` |
-| Panel assigns the port | `SERVER_PORT=xxxxx sh start.sh` or `sh start.sh --port xxxxx` |
-| Plain runtime container / no shell wrapper | `dotnet BunnyLoader.Server.dll --port 7777` |
-| mise image without a global default | `mise exec dotnet@8 -- dotnet BunnyLoader.Server.dll --port 7777` |
-| Windows | `dotnet BunnyLoader.Server.dll --port 7777` |
-| Legacy 简幻云 AIO fallback | `mise use -g dotnet@8.0.408 && env WORLD_FILE=world.wld dotnet BunnyLoader.Server.dll --port 32054` |
+本仓库包含**独立编写的服务端代码与协议分析**，不包含 Terraria 或 BunnyLoader 的源代码。发布包中附带的官方服务端可执行文件保持原样、未作修改，其权利归原权利人所有。
 
-Protocol取证 mode (internal use only): `EXPERIMENT_ENABLED=true ANALYSIS_ENABLED=true sh start.sh`. To accept a vanilla client instead of the Bunny Loader client, set `PROOF_MODE=off`.
+集成形态分三层：
 
-Player profiles are stored under `Players/<player-name>.plr`. The archive includes a generated, synthetic default template. Back up `Players/` and the world file before testing. This is experimental server software, not a production Terraria server replacement.
+| 层 | 职责 | 来源 |
+| --- | --- | --- |
+| 接入层 | 客户端识别、握手探针（Host 判定、68/200/11） | 本仓库阶段 0，保留 |
+| 世界层 | 地图、实体、战斗、原版存档编码 | 官方 TerrariaServer 1.4.5.8，未修改 |
+| 模组层 | 清单校验、顺序对齐、模组帧收发与追加 | 本仓库 v0.9 |
 
-## Build and tests
+阶段 0 的协议分析与风险清单保留在仓库历史中；v0.9 在其之上完成集成，**未重写自研世界内核**。
 
-CI uses Docker to compile the .NET 8 service, run protocol/profile self-tests, and exercise the handshake/world-entry flow with a synthetic client. Local checks:
+## 状态矩阵
 
-```bash
-sh tools/check-startup-command.sh
-docker build -t bunny-loader-server:ci ./server
-docker run --rm bunny-loader-server:ci --selftest
-docker run --rm bunny-loader-server:ci --plr-selftest
-python3 tools/proto_ref.py selftest
+| 模块 | 状态 | 说明 |
+| --- | --- | --- |
+| 启动、握手、世界入口 | 已回归 | 原探针链路保留，发布自测覆盖 |
+| 模组清单校验与顺序对齐 | 已实现 | 逐项比对 uid / version，进服前对齐 |
+| 下行模组帧兼容性 | 待真机验证 | v0.9 主要验证项 |
+| 扩展实体状态 | 部分 | 收到 → 记录 → 跟随下发；伤害 / AI 由世界层处理 |
+| sidecar 运行时写入 | 未接 | 当前仅顺序锁与整套备份 |
+
+## 快速开始
+
+1. 从 Releases 下载 `bunny-loader-server-panel.zip`
+2. 解压至面板 / 服务器目录，保持目录结构
+3. 启动命令：`sh start.sh`
+4. 启动输出会显示实际端口，客户端连接 `<服务器地址>:<端口>`
+
+发布包根目录：
+
+```
+README.md        随包使用说明
+panel.conf       唯一配置文件
+start.sh         启动入口
+modctl.sh        模组管理
+parallel/        服务端与运行时
 ```
 
-## Protocol safety
+无需编译，无需安装开发工具链。
 
-The mobile client is modified. Preserve the tested R5 sequence (`7 -> 10×40 -> 49 -> 14 -> 12 -> 129`) and never parse id:13 coordinates. IDs whose payload layout has not been verified against this client are intentionally ignored; do not add guessed packet serializers.
+## 配置
 
-## Candidate injection experiment (R6 evidence gathering)
+`panel.conf` 所有配置项**留空即采用自动值**，不依赖环境变量，不包含写死的绝对路径或端口。
 
-`config/server.json` ships with `experiment.enabled: true`. On the `id:8` trigger the server starts an **independent** task (no longer waiting for the ~30s SSC coverage to finish), waits `initialDelayMs` (3s), then sends eight **unverified** candidate frames at 1-second intervals and stops. The first three are byte-identical to v1 for cross-run comparison; the remaining five sweep common payload widths for `id:21` / `id:23`. Field order is reconstructed from public protocol documentation only — no TShock / OTAPI / Terraria source is copied.
+端口解析优先级：
 
-Each candidate logs `experiment.candidate` (full payload hex) → `experiment.candidate.sent` → `experiment.probe` (`deltaIn` plus any `21/23/24/44` frames seen back). Cancellation or I/O errors log `atIdx`, so the last attempted index is always identifiable. All frames also go through `frame.send` and the `s2c` capture.
+1. 启动参数 `--port`
+2. `panel.conf` 中的 `port`
+3. 平台分配的端口（`SERVER_PORT` / `PORT` / `GAME_PORT`）
+4. 兜底值 32054，并输出提示
 
-These candidates are **not protocol conclusions**. They exist only to make the client render an item or NPC so it emits real `id:24` / `id:44` frames back. The injector is isolated in `Experiment/CandidateInjector.cs`, builds frames only, and sends through the normal `SendAsync` path. Nothing here is merged into the normal message-handling path until a real-device test confirms a layout. Set `experiment.enabled` to `false` to disable it entirely. In v1 all three candidates were silently ignored by the client (no crash, no reply, connection stayed alive), so a fully silent v2 run would point to a different root cause rather than a wrong length.
+世界目录留空时解析为包内 `parallel_data/`；填写相对路径时相对包根目录解析。不同机器、不同面板无需修改配置。
 
-`mods.check` (R9) is a log-only comparison of the client's `bunnyloader-sync:` mod list against `config.mods`. A mismatch warns but never disconnects the client.
+## 模组管理
 
-## Offline client-dll probe (no shell required)
+```sh
+sh modctl.sh status
+sh modctl.sh install   模组.bl      # 安装；同名再次执行即更新
+sh modctl.sh uninstall 模组名
+sh modctl.sh sync                   # 重算顺序锁并刷新权威清单
+sh modctl.sh align     <权威清单>   # 客户端侧按清单对齐
+```
 
-Some panels expose only a process-stdin command box, not an OS shell — `python3`, `dotnet --list-sdks` and `ilspycmd` cannot run there. So the probe is compiled into the server itself. `config.analysis.enabled` defaults to `true`: on startup the server looks for `analysis/client.dll`, `analysis/BunnyLoader.dll`, `BunnyLoader.dll` or `client.dll` in the instance directory, parses its PE / CLI header / `#Strings` heap with plain BCL (no NuGet, no network, no external tools), and writes a text report to `analysis/proto_notes.txt`. Log lines `dll.probe.start` / `dll.probe.done` carry the summary. If no file is present it logs `dll.probe.skip` and serves normally.
+每次变更自动执行：整套备份 → 落盘 / 归档 → 重算指纹 → 刷新清单 → 提示客户端重新对齐。
 
-Upload the client dll **after** replacing the zip, then restart — a full overwrite may clear the directory. The binary stays in your instance: it is never committed, never sent back, and no source is reproduced. The report lists only type/method names and fingerprint hits. This answers which ids and handlers exist; field order for `id:21/23/24/44` is IL-level and needs a targeted second round or real bidirectional hex. If the CLI header is empty the assembly is native/AOT and the managed layer holds no protocol info.
+命令面板支持 `/help`（全表）、`/help install`（单条）、`/help 备份`（检索）；创世向导为整屏换页式选单。
 
-## License and upstream notice
+## 一致性设计
 
-This repository contains an independent implementation and protocol observations, not Terraria or Bunny Loader source code. See [LICENSE](LICENSE). Compatibility with third-party software is not an endorsement by its authors. Users are responsible for complying with applicable game, mod, and hosting terms.
+模组实体按加载顺序分配运行时编号，并写入 `.wld` 与 `.tiles.bl` / `.npcs.bl`。顺序或版本不一致会导致编号错位：轻则入服被拒，重则既有世界的物品数据损坏。
+
+因此本项目**不放宽入服校验**，而是在入服前消除差异：
+
+- 服务端预检通过后导出权威清单（逐项 uid / version 与摘要）
+- 客户端在连接前依据清单对齐本地顺序
+- 缺少模组文件时明确列出缺失项，而非无提示拒绝
+- 顺序锁在世界加载前比对；不一致时拒绝启动，避免静默写坏存档
+
+备份与顺序锁均覆盖 `.wld`、两个 sidecar 与人物文件，按整套执行。
+
+## 架构与实现边界
+
+- **清单校验**：客户端 UUID 消息承载的模组清单，逐项比对 uid 与 version
+- **模组帧**：统一私有通道 `0xB17E`，按模组 uid 分派；在原版世界 / NPC / 投射物帧之后追加
+- **挂接位置**：出站 `SendData` 与入站 `ProcessData` 两侧；私有帧不透传至官方二进制
+- **存档**：世界文件由官方服写入；sidecar 与人物文件由扩展层管理（当前仅锁 + 备份）
+
+## 路线图
+
+- [x] 阶段 0：协议分析 + 只读握手探针
+- [x] v0.9：三层集成、模组层、顺序对齐、装卸 / 命令 / 备份
+- [ ] 真机终裁：客户端对下行模组帧的兼容性验证
+- [ ] sidecar 运行时写入与扩展实体状态回写
+- [ ] 账号存档权威归属与多实例并存
+- [ ] 上游启动器 build 变更后的重绑与存档迁移
+
+## 已知限制
+
+- 下行模组帧的真机兼容性未确认，见路线图
+- 伤害、AI 与增益仍由官方世界层按原版规则处理
+- 当前锁定启动器 301720；上游换版本需整包重绑与存档迁移
+- 本项目为非官方实现，与 Re-Logic 及 BunnyLoader 作者无关联
+
+## 参与测试
+
+提交 issue 时建议包含：
+
+- **环境**：面板 / 系统、客户端版本、启动器 build
+- **复现**：启动命令，以及客户端连入后的操作（如丢弃模组物品、攻击 NPC）
+- **日志**：启动输出与操作后的服务端日志片段
+- **结果**：连入成功 / 被拒绝 / 实体无响应
+
+## 许可与第三方
+
+本项目自行编写的源码、脚本与文档以 **MIT** 许可发布，见 [LICENSE](LICENSE)。
+
+官方服务端二进制、BunnyLoader 启动器文件及第三方模组 **不在 MIT 范围内**，见 [THIRD_PARTY_NOTICE.md](THIRD_PARTY_NOTICE.md)。
