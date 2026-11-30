@@ -48,7 +48,7 @@
 
 ## 快速开始
 
-v0.9 服务器需要系统提供可用的 **Python 3**，用于启动代理、监督器和管理工具。官方 Terraria 1.4.5.8 服务端运行时随发布包提供；本 v0.9 一体包不要求额外安装 .NET 8（net8）。
+**运行环境：Linux x86_64**（各类游戏面板 / 云服务器均可），系统提供可用的 **Python 3** 即可。官方 Terraria 1.4.5.8 服务端运行时随发布包提供；本 v0.9 一体包不要求 .NET / net8，不用编译。Windows 原生不支持，可在 WSL2 / Docker 中使用；macOS 与 ARM 版 Linux 暂不支持。
 
 1. 从 Releases 下载 `bunny-loader-server-panel.zip`
 2. 解压至面板 / 服务器目录，保持目录结构
