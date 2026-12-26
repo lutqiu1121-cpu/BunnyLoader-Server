@@ -17,7 +17,7 @@
 运行包可直接从 Releases 获取：
 
 - [v0.0.1-beta](https://github.com/lutqiu1121-cpu/BunnyLoader-Server/releases/tag/v0.0.1-beta)
-  - 文件：`泰拉瑞亚-1.4.6.2.1-面板服-v0.0.1-beta-20261226.zip`
+  - 文件：`bunny-loader-server-tmodloader-v0.0.1-beta-20261226.zip`
   - SHA-256：`f29b6ccf5fae780520c4cd7d24c0ddf048a7ec57d0d9653784a1d2f15fdb1da8`
 - 包内**不含模组和世界存档**，解压后的根目录即包含 `start.sh`、`server/`、`server-data/`、`docs/` 和 `source/`。
 
