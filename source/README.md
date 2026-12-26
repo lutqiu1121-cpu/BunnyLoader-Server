@@ -30,10 +30,6 @@ dotnet build Terraria/Terraria.csproj -c Release --no-restore
 3. 用 `compat/facade_out` 和 `compat/facade/BunnyLoader.csproj` 生成兼容门面程序集 `server/bin/BunnyLoader.dll`；
 4. 启动脚本和配置按根目录 `README.md` 的说明放置。
 
-## 维护工具
-
-本仓库另外在 `build-tools/` 下保留了制作时使用的门面生成、成员补全、静态转发、打包和模拟客户端工具，以及 `libil2cpp` 桩源码；它们不属于运行所必需，详见 `build-tools/README.md`。
-
 ## 注意
 
 - tModLoader 构建为开发版本，显示版本为 `9999.0`，依赖 .NET 10。

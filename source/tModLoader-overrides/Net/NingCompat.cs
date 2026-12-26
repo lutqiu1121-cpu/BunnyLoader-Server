@@ -27,7 +27,11 @@ public static class NingCompat
 	private const string ServerRoleV1 = "NingLauncher/1/server";
 	private const string ClientRoleV1 = "NingLauncher/1/client";
 	private const string BunnySyncPrefix = "bunnyloader-sync:";
+	private const string BunnyCsSyncPrefix = "bunnyloader-cs:";
 	private const ushort BunnyModNetId = 0xB17E;
+	private const ushort BunnyCsModNetId = 0xB17F;
+	private const byte BunnyWelcome = 200;
+	private const byte BunnyRuleCheats = 1;
 
 	public const uint LauncherVersion = 431; // 0.5.6.6 (431)
 	public const ulong GameVersion = 301763; // Terraria 1.4.6.2.1
@@ -104,6 +108,11 @@ public static class NingCompat
 	public static bool IsBunnySyncString(string uuid)
 	{
 		return uuid != null && uuid.StartsWith(BunnySyncPrefix, StringComparison.Ordinal);
+	}
+
+	public static bool IsBunnyCsSyncString(string uuid)
+	{
+		return uuid != null && uuid.StartsWith(BunnyCsSyncPrefix, StringComparison.Ordinal);
 	}
 
 	private static bool Match(byte[] data, int offset, string text)
@@ -203,18 +212,45 @@ public static class NingCompat
 	}
 
 	/// <summary>
-	/// Handles MessageID 68. Bunny Loader clients put their mod list into the
-	/// client UUID string with the "bunnyloader-sync:" prefix.
+	/// Handles MessageID 68. Newer Bunny Loader clients put their mod list into
+	/// the client UUID string with the "bunnyloader-sync:" prefix. The Ning
+	/// launcher build in use also sends the older "bunnyloader-cs:" handshake;
+	/// that handshake must receive a welcome packet before world data is sent.
 	/// </summary>
 	public static void HandleBunnyHello(int whoAmI, string uuid)
 	{
 		if (Main.netMode != 2 || whoAmI < 0 || whoAmI >= 255)
 			return;
 
-		if (!IsBunnySyncString(uuid))
-			return;
-
 		RemoteClient client = Netplay.Clients[whoAmI];
+		if (IsBunnyCsSyncString(uuid)) {
+			string payload = uuid.Substring(BunnyCsSyncPrefix.Length);
+			client.BunnyHelloSeen = true;
+			SendBunnyWelcome(whoAmI);
+			Logging.tML.Info($"[NingCompat] client {whoAmI} C# hello: {(payload.Length > 120 ? payload.Substring(0, 120) : payload)}");
+
+			if (!EnforceBunnyMods) {
+				client.BunnyModsSynced = true;
+				return;
+			}
+
+			// Build 431 sends the legacy placeholder "1" when its native pack
+			// inventory is empty. It cannot prove which mods are installed, so do
+			// not silently treat it as a validated list when enforcement is on.
+			if (payload.Length == 0 || payload == "1") {
+				client.BunnyModsSynced = false;
+				KickBunny(whoAmI, "启动器未提供模组版本信息，无法校验服务器模组列表。请使用同一份模组包后重试。");
+				return;
+			}
+
+			// Some builds use JSON for the C# hello. Normalize it to the format
+			// already validated below instead of maintaining a second parser.
+			uuid = BunnySyncPrefix + payload;
+		}
+		else if (!IsBunnySyncString(uuid)) {
+			return;
+		}
+
 		client.BunnyHelloSeen = true;
 
 		try {
@@ -321,5 +357,22 @@ public static class NingCompat
 		packet.Writer.Write(json);
 		packet.ShrinkToFit();
 		NetManager.Instance.SendToClient(packet, whoAmI);
+	}
+
+	/// <summary>
+	/// Sends the native Bunny Loader welcome on its C# NetModule channel. The
+	/// launcher refuses MessageID 7 (world data) until it has seen this packet.
+	/// </summary>
+	public static void SendBunnyWelcome(int whoAmI)
+	{
+		if (Main.netMode != 2 || whoAmI < 0 || whoAmI >= 255 || Netplay.Clients[whoAmI].Socket == null)
+			return;
+
+		NetPacket packet = new NetPacket(BunnyCsModNetId, 2);
+		packet.Writer.Write(BunnyWelcome);
+		packet.Writer.Write(BunnyRuleCheats);
+		packet.ShrinkToFit();
+		NetManager.Instance.SendToClient(packet, whoAmI);
+		Logging.tML.Info($"[NingCompat] sent C# welcome to client {whoAmI}");
 	}
 }

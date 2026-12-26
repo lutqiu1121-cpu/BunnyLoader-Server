@@ -104,3 +104,48 @@ s = s.replace(old, new)
 # ModTileEntity does not derive ModType
 s = s.replace('public new virtual global::Terraria.ModLoader.Mod Mod { get { return (global::Terraria.ModLoader.Mod)((tml::Terraria.ModLoader.ModType)this).Mod; } set { } }\n\tpublic new virtual global::System.String FullName { get { return default!; } }\n\tpublic new virtual global::System.Boolean IsLoadingEnabled(global::Terraria.ModLoader.Mod mod) { return true;}\n\tpublic override global::System.Boolean IsLoadingEnabled(tml::Terraria.ModLoader.Mod mod) { return IsLoadingEnabled((global::Terraria.ModLoader.Mod)mod); }\n\tpublic new virtual void SetupContent() { }', 'public new virtual global::Terraria.ModLoader.Mod Mod { get { return (global::Terraria.ModLoader.Mod)((tml::Terraria.ModLoader.ModTileEntity)this).Mod; } set { } }\n\tpublic new virtual global::System.String FullName { get { return default!; } }\n\tpublic new virtual global::System.Boolean IsLoadingEnabled(global::Terraria.ModLoader.Mod mod) { return true;}\n\tpublic override global::System.Boolean IsLoadingEnabled(tml::Terraria.ModLoader.Mod mod) { return IsLoadingEnabled((global::Terraria.ModLoader.Mod)mod); }\n\tpublic new virtual void SetupContent() { }')
 open(p, 'w').write(s)
+
+# --- 2026-12-26: GameArray pointer round-trip (MobileBossQuery.Any NRE) + NPC.active/IsNull
+p = OUT + '/BunnyLoader_Interop.g.cs'
+s = open(p).read()
+reps = [
+ ("public GameArray(global::System.IntPtr pointer) { this.Pointer = pointer; __a = null; }",
+  "public GameArray(global::System.IntPtr pointer) { this.Pointer = pointer; __a = global::BunnyLoader.Interop.GameArrayRegistry.Resolve(pointer) as T0[]; }"),
+ ("public GameArray(T0[] values) { this.Pointer = default; __a = values; }",
+  "public GameArray(T0[] values) { this.__a = values; this.Pointer = global::BunnyLoader.Interop.GameArrayRegistry.Register(values); }"),
+ ("public GameArray(global::System.Array values) { this.Pointer = default; __a = global::System.Runtime.CompilerServices.Unsafe.As<global::System.Array, T0[]>(ref values); }",
+  "public GameArray(global::System.Array values) { __a = global::System.Runtime.CompilerServices.Unsafe.As<global::System.Array, T0[]>(ref values); this.Pointer = global::BunnyLoader.Interop.GameArrayRegistry.Register(__a); }"),
+ ("public global::System.Boolean get_IsNull() { return __a == null && Pointer == default; }",
+  "public global::System.Boolean get_IsNull() { return __a == null; }"),
+ ("public ref T0 get_Item(global::System.Int32 index) { return ref __a[index]; }",
+  "public ref T0 get_Item(global::System.Int32 index) { if (__a == null) throw new global::System.InvalidOperationException(\"game array not initialized\"); return ref __a[index]; }"),
+]
+for a, b in reps:
+    s = s.replace(a, b)
+open(p, 'w').write(s)
+
+p = OUT + '/Terraria.g.cs'
+s = open(p).read()
+s = s.replace("public ref global::System.Boolean get_active() { return ref __r100514563; }",
+              "public ref global::System.Boolean get_active() { return ref __v.active; }\n\tpublic void set_active(global::System.Boolean @value) { __v.active = @value; }")
+idx = s.index('public unsafe struct NPC :')
+seg = s[idx:idx+40000]
+seg = seg.replace("public global::System.Boolean get_IsNull() { return default!; }",
+                  "public global::System.Boolean get_IsNull() { return __v == null; }", 1)
+s = s[:idx] + seg + s[idx+40000:]
+open(p, 'w').write(s)
+
+
+# --- 2026-12-26: GameThread.IsCurrent (MobileBloodMoon.Release requeued forever) + QueueWorldWork
+p = OUT + '/BunnyLoader_Interop.g.cs'
+s = open(p).read()
+old = """public unsafe class GameThread {
+\tpublic static global::System.Boolean get_IsCurrent() { return default!; }
+\tpublic static global::System.Boolean QueueWorldWork(global::System.Threading.WaitCallback work) { return default!; }
+}"""
+new = """public unsafe class GameThread {
+\tpublic static global::System.Boolean get_IsCurrent() { return global::System.Threading.Thread.CurrentThread == tml::Terraria.Program.MainThread; }
+\tpublic static global::System.Boolean QueueWorldWork(global::System.Threading.WaitCallback work) { if (work == null) return false; if (get_IsCurrent()) { work(null); return true; } tml::Terraria.Main.QueueMainThreadAction(delegate { work(null); }); return true; }
+}"""
+s = s.replace(old, new)
+open(p, 'w').write(s)

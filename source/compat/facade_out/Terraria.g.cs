@@ -1783,7 +1783,7 @@ public unsafe struct NPC : global::Terraria.ModLoader.IEntityWithGlobals<global:
 	public global::Terraria.ModLoader.ModNPC get_ModNPC() { return default!; }
 	public global::Terraria.ModLoader.NPCHappiness get_Happiness() { return default!; }
 	public global::Terraria.DataStructures.IEntitySource GetSource_GiftOrReward(global::System.String context) { return default!; }
-	public global::System.Boolean get_IsNull() { return default!; }
+	public global::System.Boolean get_IsNull() { return __v == null; }
 	public static global::System.Boolean op_Equality(global::Terraria.NPC a, global::Terraria.NPC b) { return default!; }
 	public static global::System.Boolean op_Inequality(global::Terraria.NPC a, global::Terraria.NPC b) { return default!; }
 	public static global::BunnyLoader.Interop.GameObject op_Implicit(global::Terraria.NPC v) { return default!; }
@@ -1838,7 +1838,8 @@ public unsafe struct NPC : global::Terraria.ModLoader.IEntityWithGlobals<global:
 	public static ref global::System.Boolean get_downedMechBoss3() { return ref tml::Terraria.NPC.downedMechBoss3; }
 	public static ref global::BunnyLoader.Interop.GameArray<global::System.Boolean> get_npcsFoundForCheckActive() { return ref __r427702928; }
 	public static ref global::System.Int32 get_maxSpawns() { return ref __r731767496; }
-	public ref global::System.Boolean get_active() { return ref __r100514563; }
+	public ref global::System.Boolean get_active() { return ref __v.active; }
+	public void set_active(global::System.Boolean @value) { __v.active = @value; }
 	public ref global::System.Boolean get_IsABestiaryIconDummy() { return ref __r1507719935; }
 	public ref global::System.Single get_waterMovementSpeed() { return ref __r921203651; }
 	public static ref global::BunnyLoader.Interop.GameObject get_MoonLordAttacksArray() { return ref __r700374187; }

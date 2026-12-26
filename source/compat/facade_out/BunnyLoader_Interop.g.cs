@@ -8,14 +8,14 @@ public unsafe struct GameArray<T0> : global::BunnyLoader.Interop.IGameObject, gl
 	public T0[] Array { get { return __a; } set { __a = value; } }
 	public readonly global::System.IntPtr Pointer;
 	public global::System.IntPtr get_Pointer() { return Pointer; }
-	public GameArray(global::System.IntPtr pointer) { this.Pointer = pointer; __a = null; }
-	public GameArray(T0[] values) { this.Pointer = default; __a = values; }
-	public GameArray(global::System.Array values) { this.Pointer = default; __a = global::System.Runtime.CompilerServices.Unsafe.As<global::System.Array, T0[]>(ref values); }
+	public GameArray(global::System.IntPtr pointer) { this.Pointer = pointer; __a = global::BunnyLoader.Interop.GameArrayRegistry.Resolve(pointer) as T0[]; }
+	public GameArray(T0[] values) { this.__a = values; this.Pointer = global::BunnyLoader.Interop.GameArrayRegistry.Register(values); }
+	public GameArray(global::System.Array values) { __a = global::System.Runtime.CompilerServices.Unsafe.As<global::System.Array, T0[]>(ref values); this.Pointer = global::BunnyLoader.Interop.GameArrayRegistry.Register(__a); }
 	public static global::BunnyLoader.Interop.GameArray<T0> New(global::BunnyLoader.Interop.GameClass element, global::System.Int32 length) { return new GameArray<T0>(new T0[length]); }
 	public global::BunnyLoader.Interop.GameArray<T0> Resized(global::System.Int32 length) { var r = new T0[length]; if (__a != null) global::System.Array.Copy(__a, r, global::System.Math.Min(__a.Length, length)); return new GameArray<T0>(r); }
-	public global::System.Boolean get_IsNull() { return __a == null && Pointer == default; }
+	public global::System.Boolean get_IsNull() { return __a == null; }
 	public global::System.Int32 get_Length() { return __a == null ? 0 : __a.Length; }
-	public ref T0 get_Item(global::System.Int32 index) { return ref __a[index]; }
+	public ref T0 get_Item(global::System.Int32 index) { if (__a == null) throw new global::System.InvalidOperationException("game array not initialized"); return ref __a[index]; }
 	public global::System.Span<T0> AsSpan() { return new global::System.Span<T0>(__a); }
 	public static T0[] op_Implicit(global::BunnyLoader.Interop.GameArray<T0> array) { return array.__a; }
 	public static global::BunnyLoader.Interop.GameArray<T0> op_Implicit(T0[] values) { return new GameArray<T0>(values); }
@@ -51,8 +51,8 @@ public unsafe struct GameNullable<T0> where T0 : struct {
 	public static global::BunnyLoader.Interop.GameNullable<T0> op_Implicit(T0 v) { return new global::BunnyLoader.Interop.GameNullable<T0>(v); }
 }
 public unsafe class GameThread {
-	public static global::System.Boolean get_IsCurrent() { return default!; }
-	public static global::System.Boolean QueueWorldWork(global::System.Threading.WaitCallback work) { return default!; }
+	public static global::System.Boolean get_IsCurrent() { return global::System.Threading.Thread.CurrentThread == tml::Terraria.Program.MainThread; }
+	public static global::System.Boolean QueueWorldWork(global::System.Threading.WaitCallback work) { if (work == null) return false; if (get_IsCurrent()) { work(null); return true; } tml::Terraria.Main.QueueMainThreadAction(delegate { work(null); }); return true; }
 }
 public unsafe struct GameObject : global::BunnyLoader.Interop.IGameObject {
 	public readonly global::System.IntPtr Pointer;

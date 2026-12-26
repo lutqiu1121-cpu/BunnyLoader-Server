@@ -324,7 +324,7 @@ public abstract unsafe class Mod : tml::Terraria.ModLoader.Mod {
 	public global::System.String get_Folder() { return default!; }
 	public new global::BunnyLoader.ModAssets Assets { get { return default!; } set { } }
 	public new virtual global::ReLogic.Content.Sources.IContentSource CreateDefaultContentSource() { return default!; }
-	public new global::Terraria.ModLoader.ModPacket GetPacket(global::System.Int32 capacity) { return default!; }
+	public new global::Terraria.ModLoader.ModPacket GetPacket(global::System.Int32 capacity) { return new global::Terraria.ModLoader.ModPacket(base.GetPacket(capacity)); }
 	public global::System.Boolean AddContent(global::Terraria.ModLoader.ILoadable instance) { return default!; }
 	public new global::System.Collections.Generic.IEnumerable<global::Terraria.ModLoader.ILoadable> GetContent() { return default!; }
 	public new global::Terraria.Localization.LocalizedText GetLocalization(global::System.String suffix, global::System.Func<global::System.String> makeDefaultValue) { return default!; }
@@ -1148,8 +1148,10 @@ public unsafe class ThrowingDamageClass : global::Terraria.ModLoader.VanillaDama
 	void global::Terraria.ModLoader.ILoadable.Load(global::Terraria.ModLoader.Mod mod) { }
 	void global::Terraria.ModLoader.ILoadable.Unload() { }
 }
-public sealed unsafe class ModPacket {
-	public void Send(global::System.Int32 toClient, global::System.Int32 ignoreClient) { }
+public sealed unsafe class ModPacket : global::System.IO.BinaryWriter {
+	private readonly tml::Terraria.ModLoader.ModPacket __inner;
+	internal ModPacket(tml::Terraria.ModLoader.ModPacket inner) : base(inner.BaseStream, global::System.Text.Encoding.UTF8, true) { __inner = inner; }
+	public new void Send(global::System.Int32 toClient = -1, global::System.Int32 ignoreClient = -1) { Flush(); __inner.Send(toClient, ignoreClient); }
 }
 public unsafe class TileLoader {
 	public unsafe delegate global::System.Boolean ConvertTile(global::System.Int32 i, global::System.Int32 j, global::System.Int32 type, global::System.Int32 conversionType);

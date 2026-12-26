@@ -1,6 +1,13 @@
 {
-  "enforceBunnyMods": true,
+  "enforceBunnyMods": false,
   "requireVerifiedClient": true,
   "allowBunnyTextures": true,
-  "mods": []
+  "mods": [
+    {
+      "uid": "ae638aa6-fef0-5958-9587-5ac35faa698c",
+      "id": "CalamityMod",
+      "name": "灾厄（非官方移植）",
+      "version": "2.2.4-r.29"
+    }
+  ]
 }

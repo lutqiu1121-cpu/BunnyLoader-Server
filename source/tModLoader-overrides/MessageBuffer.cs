@@ -319,7 +319,7 @@ public class MessageBuffer
 					player8.hair = 0;
 
 				player8.name = reader.ReadString().Trim().Trim();
-				player8.hairDye = reader.Read7BitEncodedInt();
+				player8.hairDye = reader.ReadByte();
 				ReadAccessoryVisibility(reader, player8.hideVisibleAccessory);
 				player8.hideMisc = reader.ReadByte();
 				player8.hairColor = reader.ReadRGB();
@@ -395,12 +395,25 @@ public class MessageBuffer
 			case 5: {
 				int num25 = reader.ReadByte();
 				int num26 = reader.ReadInt16();
-				/*
 				int stack2 = reader.ReadInt16();
 				int prefixWeWant = reader.ReadByte();
 				int type4 = reader.ReadInt16();
-				*/
-				Item item = ItemIO.Receive(reader, readStack: true);
+				Item item = new Item();
+				if (type4 < 0 || type4 >= ItemLoader.ItemCount) {
+					Logging.tML.Warn($"[NingCompat] client {whoAmI} item slot {num26} has unknown type {type4} (server item count {ItemLoader.ItemCount}); packet={BitConverter.ToString(readBuffer, start, Math.Min(length, 32))}");
+					item.SetDefaults(0);
+				}
+				else {
+					try {
+						item.SetDefaults(type4);
+					}
+					catch (Exception e) {
+						Logging.tML.Warn($"[NingCompat] client {whoAmI} item slot {num26} type {type4} failed defaults; packet={BitConverter.ToString(readBuffer, start, Math.Min(length, 32))}; {e}");
+						item.SetDefaults(0);
+					}
+				}
+				item.stack = stack2;
+				item.Prefix(prefixWeWant);
 				BitsByte bitsByte18 = reader.ReadByte();
 				bool favorited = bitsByte18[0];
 				bool flag2 = bitsByte18[1];
@@ -449,6 +462,7 @@ public class MessageBuffer
 			}
 			case 6:
 				if (Main.netMode == 2) {
+					Logging.tML.Info($"[NingCompat] case6 client {whoAmI} verified={Netplay.Clients[whoAmI].NingVerified} helloSeen={Netplay.Clients[whoAmI].BunnyHelloSeen} synced={Netplay.Clients[whoAmI].BunnyModsSynced}");
 					if (!NingCompat.IsReadyToJoin(whoAmI)) {
 						NingCompat.KickNotReady(whoAmI);
 						break;
@@ -657,8 +671,6 @@ public class MessageBuffer
 				Main.dungeonX = reader.ReadInt16();
 				Main.dungeonY = reader.ReadInt16();
 
-					if (Netplay.Connection.State > 4)
-						WorldIO.ReceiveModData(reader);
 
 				if (Netplay.Connection.State == 3) {
 					Main.windSpeedCurrent = Main.windSpeedTarget;
@@ -884,21 +896,28 @@ public class MessageBuffer
 				}
 
 				player9.Spawn(playerSpawnContext);
+				Logging.tML.Info("[SpawnTrace] case12 after Spawn");
 				if (Main.netMode != 2)
 					break;
 
 				if (Netplay.Clients[whoAmI].State == 3) {
 					Netplay.Clients[whoAmI].State = 10;
+					Logging.tML.Info("[SpawnTrace] case12 state=10");
 					NetMessage.buffer[whoAmI].broadcast = true;
 					NetMessage.SyncConnectedPlayer(whoAmI);
+					Logging.tML.Info("[SpawnTrace] case12 after SyncConnectedPlayer");
 					bool flag11 = Netplay.DoesPlayerSlotCountAsAHost(whoAmI);
 					Main.countsAsHostForGameplay[whoAmI] = flag11;
 					if (flag11)
 						NetMessage.TrySendData(139, whoAmI, -1, null, whoAmI, flag11.ToInt());
+					Logging.tML.Info($"[SpawnTrace] case12 after host packet flag11={flag11}");
 
 					NetMessage.TrySendData(12, -1, whoAmI, null, whoAmI, (int)(byte)playerSpawnContext);
+					Logging.tML.Info("[SpawnTrace] case12 after broadcast 12");
 					NetMessage.TrySendData(129, whoAmI);
+					Logging.tML.Info("[SpawnTrace] case12 after broadcast 129");
 					NetMessage.greetPlayer(whoAmI);
+					Logging.tML.Info("[SpawnTrace] case12 after greetPlayer");
 
 					if (Main.ActiveWorldFileData.ModSaveErrors.Any()) {
 						ChatHelper.SendChatMessageToClient(Utils.CreateSaveErrorMessage("tModLoader.WorldCustomDataSaveFail", Main.ActiveWorldFileData.ModSaveErrors), Color.OrangeRed, whoAmI);
@@ -1335,12 +1354,8 @@ public class MessageBuffer
 				int num159 = reader.ReadInt16();
 				Vector2 vector6 = reader.ReadVector2();
 				Vector2 velocity3 = reader.ReadVector2();
-				/*
 				int stack7 = reader.ReadInt16();
 				int num160 = reader.ReadByte();
-				*/
-				int stack7 = reader.Read7BitEncodedInt();
-				int num160 = reader.Read7BitEncodedInt();
 				BitsByte bitsByte31 = reader.ReadByte();
 				bool num161 = bitsByte31[2];
 				bool flag15 = bitsByte31[3];
@@ -1368,7 +1383,6 @@ public class MessageBuffer
 						worldItem2.Prefix(num160);
 
 					worldItem2.stack = stack7;
-					ItemIO.ReceiveModData(worldItem2.inner, reader);
 					worldItem2.position = vector6;
 					worldItem2.velocity = velocity3;
 					worldItem2.shimmered = shimmered;
@@ -1403,7 +1417,6 @@ public class MessageBuffer
 						worldItem2.Prefix(num160);
 
 					worldItem2.stack = stack7;
-					ItemIO.ReceiveModData(worldItem2.inner, reader);
 					worldItem2.position = vector6;
 					worldItem2.velocity = velocity3;
 					worldItem2.shimmered = shimmered;
@@ -1557,9 +1570,6 @@ public class MessageBuffer
 				if (nPC8.type >= 0 && Main.npcCatchable[nPC8.type])
 					nPC8.releaseOwner = reader.ReadByte();
 
-				// Extra AI is read into a temporary buffer for parity with ProjectileLoader code, and to avoid exceptions causing underreads.
-				if (bitsByte35[5])
-					NPCLoader.ReceiveExtraAI(nPC8, NPCLoader.ReadExtraAI(reader));
 
 				if (flag23)
 					nPC8.OnSpawn(new EntitySource_Sync());
@@ -1584,7 +1594,7 @@ public class MessageBuffer
 				float knockBack2 = (bitsByte32[5] ? reader.ReadSingle() : 0f);
 				int originalDamage = (bitsByte32[6] ? reader.ReadInt16() : 0);
 				array[2] = (bitsByte33[0] ? reader.ReadSingle() : 0f);
-				byte[] extraAI = bitsByte33[3] ? ProjectileLoader.ReadExtraAI(reader) : null;
+				byte[] extraAI = null; // Ning/BunnyLoader vanilla wire: no tML extra AI
 
 				bool flag17 = bitsByte33[1];
 				bool flag18 = bitsByte33[2];
@@ -1629,9 +1639,6 @@ public class MessageBuffer
 					proj2.ai[num169] = array[num169];
 				}
 
-				if (extraAI != null) {
-					ProjectileLoader.ReceiveExtraAI(proj2, extraAI);
-				}
 
 				if (flag19)
 					proj2.SetDefaultsFromSpawnValues();
@@ -1786,20 +1793,16 @@ public class MessageBuffer
 				int prefixWeWant3 = reader.ReadByte();
 				int type14 = reader.ReadInt16();
 				*/
-				int stack6 = -1;
-				int prefixWeWant3 = -1;
-				int type14 = -1;
+				int stack6 = reader.ReadInt16();
+				int prefixWeWant3 = reader.ReadByte();
+				int type14 = reader.ReadInt16();
 				if (num157 >= 0 && num157 < 8000 && Main.chest[num157] != null) {
 					if (Main.chest[num157].item[num158] == null)
 						Main.chest[num157].item[num158] = new Item();
 
-					ItemIO.Receive(Main.chest[num157].item[num158], reader, readStack: true);
-					goto SkipVanillaItemSetup;
-
 					Main.chest[num157].item[num158].SetDefaults(type14);
 					Main.chest[num157].item[num158].Prefix(prefixWeWant3);
 					Main.chest[num157].item[num158].stack = stack6;
-					SkipVanillaItemSetup:
 
 					if (Main.netMode == 2)
 						NetMessage.TrySendData(32, -1, whoAmI, null, num157, num158);
@@ -2830,8 +2833,10 @@ public class MessageBuffer
 			}
 			case 68: {
 				string clientUUID = reader.ReadString();
-				if (Main.netMode == 2)
+				if (Main.netMode == 2) {
+					Logging.tML.Info($"[NingCompat] client {whoAmI} msg68 uuid: {(clientUUID != null && clientUUID.Length > 120 ? clientUUID.Substring(0, 120) : clientUUID)}");
 					NingCompat.HandleBunnyHello(whoAmI, clientUUID);
+				}
 				break;
 			}
 			case 69: {
@@ -3098,20 +3103,16 @@ public class MessageBuffer
 				int x = reader.ReadInt16();
 				int y = reader.ReadInt16();
 
-				Item item;
-				item = ItemIO.Receive(reader);
-				item.stack = reader.Read7BitEncodedInt();
-				/*
 				int type = reader.ReadInt16();
 				int prefix = reader.ReadByte();
 				int stack = reader.ReadInt16();
-				*/
+				Item item = new Item();
+				item.SetDefaults(type);
+				item.stack = stack;
+				item.Prefix(prefix);
 
 				using (Item.DefaultAssignNewItemsToPlayer(whoAmI)) {
-					/*
-					TEItemFrame.TryPlacing(x, y, type, prefix, stack);
-					*/
-					TEItemFrame.TryPlacing(x, y, item, 1);
+					TEItemFrame.TryPlacing(x, y, item, stack);
 					break;
 				}
 			}
@@ -3659,20 +3660,16 @@ public class MessageBuffer
 				int x14 = reader.ReadInt16();
 				int y14 = reader.ReadInt16();
 
-				Item item;
-				item = ItemIO.Receive(reader, readStack: true);
-				/*
 				int type19 = reader.ReadInt16();
 				int prefix4 = reader.ReadByte();
 				int stack8 = reader.ReadInt16();
-				item = new Item(netid2, stack4, prefix2);
-				*/
+				Item item = new Item();
+				item.SetDefaults(type19);
+				item.stack = stack8;
+				item.Prefix(prefix4);
 
 				using (Item.DefaultAssignNewItemsToPlayer(whoAmI)) {
-					/*
-					TEWeaponsRack.TryPlacing(x14, y14, type19, prefix4, stack8);
-					*/
-					TEWeaponsRack.TryPlacing(x14, y14, item, item.stack);
+					TEWeaponsRack.TryPlacing(x14, y14, item, stack8);
 					break;
 				}
 			}
@@ -3827,26 +3824,22 @@ public class MessageBuffer
 				int x9 = reader.ReadInt16();
 				int y9 = reader.ReadInt16();
 
-				Item item;
-				item = ItemIO.Receive(reader, readStack: true);
-				/*
 				int type12 = reader.ReadInt16();
 				int prefix3 = reader.ReadByte();
 				int stack5 = reader.ReadInt16();
-				item = new Item(netid, stack, prefix);
-				*/
+				Item item = new Item();
+				item.SetDefaults(type12);
+				item.stack = stack5;
+				item.Prefix(prefix3);
 
 				using (Item.DefaultAssignNewItemsToPlayer(whoAmI)) {
-					/*
-					TEFoodPlatter.TryPlacing(x9, y9, type12, prefix3, stack5);
-					*/
-					TEFoodPlatter.TryPlacing(x9, y9, item, item.stack);
+					TEFoodPlatter.TryPlacing(x9, y9, item, stack5);
 					break;
 				}
 			}
 			case 134: {
 				int num135 = reader.ReadByte();
-				double ladyBugLuckTimeLeft = reader.ReadDouble();
+				int ladyBugLuckTimeLeft = reader.ReadInt32();
 				float torchLuck = reader.ReadSingle();
 				byte luckPotion = reader.ReadByte();
 				bool hasGardenGnomeNearby = reader.ReadBoolean();
@@ -3994,17 +3987,14 @@ public class MessageBuffer
 
 				int x4 = reader.ReadInt16();
 				int y4 = reader.ReadInt16();
-				Item item = ItemIO.Receive(reader);
-				int stack3 = reader.Read7BitEncodedInt();
-				/*
 				int type8 = reader.ReadInt16();
 				int prefix2 = reader.ReadByte();
 				int stack3 = reader.ReadInt16();
-				*/
+				Item item = new Item();
+				item.SetDefaults(type8);
+				item.stack = stack3;
+				item.Prefix(prefix2);
 				using (Item.DefaultAssignNewItemsToPlayer(whoAmI)) {
-					/*
-					TEDeadCellsDisplayJar.TryPlacing(x4, y4, type8, prefix2, stack3);
-					*/
 					TEDeadCellsDisplayJar.TryPlacing(x4, y4, item, stack3);
 					break;
 				}

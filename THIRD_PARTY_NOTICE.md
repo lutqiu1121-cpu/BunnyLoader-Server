@@ -6,7 +6,7 @@
 
 Terraria、TerrariaServer 及相关商标、游戏资源归 Re-Logic / 505 Games 等原权利人所有。
 
-v0.0.1-beta 运行包（Release 压缩包）附带 Terraria 1.4.6.2 官方服务端文件，仅用于实现与柠版客户端的联机兼容。本项目不主张这些文件的所有权，也不对其重新授权；使用它们需要遵守 Terraria 的最终用户协议和其他适用条款。
+v0.0.2-beta 运行包（Release 压缩包）附带 Terraria 1.4.6.2 官方服务端文件，仅用于实现与柠版客户端的联机兼容。本项目不主张这些文件的所有权，也不对其重新授权；使用它们需要遵守 Terraria 的最终用户协议和其他适用条款。
 
 ## 2. tModLoader
 
@@ -28,11 +28,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 柠版泰拉启动器、BunnyLoader 启动器及其相关文件归各自作者所有；本项目没有打包或分发启动器 APK、`libbunny.so`、`BunnyLoader.dll` 等文件，也不对其重新授权。
 
-`.bl` 模组（包括灾厄及其附属内容）归各模组作者所有，本项目不分发模组文件。`source/compat/` 下的兼容程序集源码和生成代码，是为在服务端运行此类模组而编写的兼容层，不代表启动器作者或模组作者的官方实现。
+`.bl` 模组（包括灾厄及其附属内容）归各模组作者所有。v0.0.2-beta 测试包内置了由用户提供的 `CalamityMod-2.2.4-r.29.bl` 转换得到的 `CalamityMod.tmod`（含 14 个 DLL 与资源），仅用于本次兼容测试，不代表模组作者的官方实现，也不构成对模组内容的重新授权。`source/compat/` 下的兼容程序集源码和生成代码，是为在服务端运行此类模组而编写的兼容层，不代表启动器作者或模组作者的官方实现。
 
 ## 4. 运行时与依赖
 
-v0.0.1-beta 运行包中包含 .NET 10 运行时之外的服务端运行文件（例如 FNA、ReLogic、MonoMod、Steamworks.NET、log4net 等第三方组件）及其配置。这些组件归各自权利人所有，按各自许可使用；本项目的 MIT 许可不适用于它们。
+v0.0.2-beta 运行包中包含 .NET 10 运行时之外的服务端运行文件（例如 FNA、ReLogic、MonoMod、Steamworks.NET、log4net 等第三方组件）及其配置。这些组件归各自权利人所有，按各自许可使用；本项目的 MIT 许可不适用于它们。
 
 ## 5. 历史版本
 

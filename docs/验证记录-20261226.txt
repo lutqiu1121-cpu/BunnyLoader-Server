@@ -1,34 +1,40 @@
-泰拉瑞亚 1.4.6.2.1 面板服服务端（无内置模组）
-版本：v0.0.1-beta（早期测试版）
+泰拉瑞亚 1.4.6.2.1 面板服服务端（内置灾厄模组测试版）
+版本：v0.0.2-beta（早期测试版）
 测试记录：2026-12-26
+测试环境：Linux arm64（Android proot Ubuntu 24.04）+ .NET 10.0，服务端 tModLoader 1.4.6.2 + 柠版兼容层
 
-一、启动与自动生成世界（使用干净的 server-data 空目录）
-命令：SERVER_PORT=7820 ./start.sh
+一、启动与模组加载（干净构建）
+命令：SERVER_PORT=7777 WORLD_NAME=CalamityTest ./start.sh
 结果：
-- 输出出现：Listening on port 7820
-- 输出出现：Server started
-- 生成：server-data/Worlds/World.wld（约 2.9 MB）、World.twld
+- 加载 CalamityMod 2.2.4-r.29（14 个 DLL），内容注册、世界加载、PostWorldLoad、玩家生成均通过
+- 输出出现：Listening on port 7777
 - 日志位置：server/bin/tModLoader-Logs/server.log
 
-二、模拟客户端握手（端口 7820）
-1. 无模组客户端：
-   RESULT nomod JOIN_GATE_PASSED [(7, 170)]
-2. 服务端无模组、客户端带一个模组：
-   RESULT withmod KICKED [(82, 31), (2, 66)]
-   服务端日志：127.0.0.1 was booted: 双方模组不同，请同步服务器模组后重新加入。
-3. 不带柠版 proof 的客户端：
-   RESULT noproof KICKED [(2, 63)]
-   服务端日志：127.0.0.1 was booted: 本服务器仅允许柠版泰拉启动器客户端加入。
+二、模拟客户端完整加入（端口 7777）
+1. proof → 版本 1（Terraria329）→ 68 号 bunnyloader-cs:1 → 收到 0xB17F welcome [200, 1]
+2. 物品同步：slot 10 = 8867、slot 11 = 8868（灾厄物品）
+3. 请求世界数据（6）→ 收到世界信息（7）→ 发送 PlayerInfo（4）与 PlayerSpawn（8/12）
+4. 持续 60 秒保持连接，无踢出（id=2）；期间收到 23/32/82/20/151 等常规包
+   （模组包 82 为原版 NetModule：0x0 液体、0xB 旗帜等）
+5. 服务器 Watchdog 未触发（"Server hung" 计数 0），进程存活
 
 三、普通 tModLoader 模组准入检查
-在 server-data/tModLoader-dev/Mods/sub/ 放入一个普通 .tmod（无同名 .blmeta.json）。
-执行 ./start.sh：
-- 退出码：1
-- 输出：启动失败：发现普通 tModLoader 模组 TestMod.tmod，缺少同名 .blmeta.json。
-  本服务端只接受从柠版 .bl 转换并带 .blmeta.json 标记的模组包；普通 tModLoader 模组不受支持。
-- 服务端未启动。
+在 server-data/tModLoader-dev/Mods 放入无同名 .blmeta.json 的 .tmod：
+- start.sh 退出码 1，报错“缺少同名 .blmeta.json”，服务端未启动
 
-四、未验证项
-- 没有使用真实柠版启动器客户端联机；没有安装或运行真实客户端。
-- 其他 .bl 模组转成 .tmod 后的实际加载与玩法未逐个验证。
-- 未在 x86_64 面板主机上实测，只验证了 Linux arm64 本机与 .NET 10 运行时。
+四、本轮修复（相对上一版）
+- 主线程队列死循环：兼容门面 GameThread.IsCurrent 始终为 false，CalamityMobile.MobileBloodMoon.Release 反复自我入队导致主线程卡死；现按 Terraria.Program.MainThread 判断，并实现 QueueWorldWork
+- GameArray 指针往返导致的空引用（MobileBossQuery.Any）
+- 已移除排查用的临时收发/队列 trace
+
+五、未验证项
+- 没有使用真实柠版启动器客户端联机；没有安装或运行真实客户端
+- 其他 .bl 模组转成 .tmod 后的实际加载与玩法未逐个验证
+- Boss 战、多人同步、长期运行稳定性未实测
+- 未在 x86_64 面板主机上实测，只验证了 Linux arm64 本机与 .NET 10 运行时
+
+六、产物校验值（SHA-256）
+server/bin/tModLoader.dll      67a431bd0db2bb31ae5ca823e92738239d6f2b112c1822c09daf842ad0b108f2
+server/bin/BunnyLoader.dll     41e267a6309713474e85ac4eb6cf84124f194f67f3c8ba3f4054a0718a380def
+server-data/tModLoader-dev/Mods/CalamityMod.tmod  df4feb7ec05e574426812dd88b1aa936f977ddebb069f11a9bedb12d90f0c238
+server-data/Worlds/CalamityTest.wld              8a7e97c0fb409b65c900997a21e407c394c44c602da7e42ea6a6a618acf68e68
