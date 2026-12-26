@@ -1,146 +1,86 @@
 # BunnyLoader-Server
 
-> 面向 BunnyLoader 修改版 Terraria 移动客户端的独立模组联机服务端
+> 面向柠版泰拉启动器（BunnyLoader 修改版）的 Terraria 1.4.6.2.1 面板服
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Status: v0.9 Beta](https://img.shields.io/badge/Status-v0.9%20Beta-orange.svg)](https://github.com/lutqiu1121-cpu/BunnyLoader-Server/releases) ![Runtime: Python 3 / .NET](https://img.shields.io/badge/Runtime-Python%203%20%2F%20.NET-lightgrey.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Status: v0.0.1-beta](https://img.shields.io/badge/Status-v0.0.1--beta-orange.svg)](https://github.com/lutqiu1121-cpu/BunnyLoader-Server/releases/tag/v0.0.1-beta)
+[![Runtime: .NET 10](https://img.shields.io/badge/Runtime-.NET%2010-lightgrey.svg)](https://dotnet.microsoft.com/)
 
-将模组联机的权威逻辑置于服务器进程：客户端连入服务器地址即可参与模组联机，**不依赖任一移动设备常驻作为主机**，亦不依赖内网穿透或同一局域网。
+**当前版本：v0.0.1-beta（早期测试版）· 2026-12-26**
 
-> **当前版本 v0.9 Beta。** 服务端可启动，握手、模组清单校验、顺序对齐与模组帧收发均已实现；**客户端对服务端下行模组帧的兼容性尚未完成真机验证**。请勿视为稳定版。
+这是一个基于 **Terraria 1.4.6.2 官方服务端** 与 **tModLoader 1.4.6 服务端代码** 构建的柠版（BunnyLoader）模组服务端项目。项目加入了柠版协议兼容层、模组清单校验与 `.bl` 兼容门面，目标是在服务端真实加载经过转换的 C# `.bl` 模组，并让服务端与客户端的模组列表/版本保持一致。
 
-## 目录
+> **版本线说明**：本仓库原有 `v0.9` 独立实现已归档至 [`legacy-v0.9`](https://github.com/lutqiu1121-cpu/BunnyLoader-Server/tree/legacy-v0.9) 分支和历史 Releases；`main` 上的新架构版本号自 `v0.0.1-beta` 起重新计算。
 
-- [项目定位](#项目定位)
-- [状态矩阵](#状态矩阵)
-- [快速开始](#快速开始)
-- [配置](#配置)
-- [模组管理](#模组管理)
-- [一致性设计](#一致性设计)
-- [架构与实现边界](#架构与实现边界)
-- [路线图](#路线图)
-- [已知限制](#已知限制)
-- [参与测试](#参与测试)
-- [许可与第三方](#许可与第三方)
+## 下载
 
-## 项目定位
+运行包可直接从 Releases 获取：
 
-本仓库包含**独立编写的服务端代码与协议分析**，不包含 Terraria 或 BunnyLoader 的源代码。发布包中附带的官方服务端可执行文件保持原样、未作修改，其权利归原权利人所有。
-
-集成形态分三层：
-
-| 层 | 职责 | 来源 |
-| --- | --- | --- |
-| 接入层 | 客户端识别、握手探针（Host 判定、68/200/11） | 本仓库阶段 0，保留 |
-| 世界层 | 地图、实体、战斗、原版存档编码 | 官方 TerrariaServer 1.4.5.8，未修改 |
-| 模组层 | 清单校验、顺序对齐、模组帧收发与追加 | 本仓库 v0.9 |
-
-阶段 0 的协议分析与风险清单保留在仓库历史中；v0.9 在其之上完成集成，**未重写自研世界内核**。
-
-## 状态矩阵
-
-| 模块 | 状态 | 说明 |
-| --- | --- | --- |
-| 启动、握手、世界入口 | 已回归 | 原探针链路保留，发布自测覆盖 |
-| 模组清单校验与顺序对齐 | 已实现 | 逐项比对 uid / version，进服前对齐 |
-| 下行模组帧兼容性 | 待真机验证 | v0.9 主要验证项 |
-| 扩展实体状态 | 部分 | 收到 → 记录 → 跟随下发；伤害 / AI 由世界层处理 |
-| sidecar 运行时写入 | 未接 | 当前仅顺序锁与整套备份 |
+- [v0.0.1-beta](https://github.com/lutqiu1121-cpu/BunnyLoader-Server/releases/tag/v0.0.1-beta)
+  - 文件：`泰拉瑞亚-1.4.6.2.1-面板服-v0.0.1-beta-20261226.zip`
+  - SHA-256：`f29b6ccf5fae780520c4cd7d24c0ddf048a7ec57d0d9653784a1d2f15fdb1da8`
+- 包内**不含模组和世界存档**，解压后的根目录即包含 `start.sh`、`server/`、`server-data/`、`docs/` 和 `source/`。
 
 ## 快速开始
 
-**运行环境：Linux x86_64**（各类游戏面板 / 云服务器均可），系统提供可用的 **Python 3** 即可。官方 Terraria 1.4.5.8 服务端运行时随发布包提供；本 v0.9 一体包不要求 .NET / net8，不用编译。Windows 原生不支持，可在 WSL2 / Docker 中使用；macOS 与 ARM 版 Linux 暂不支持。
-
-1. 从 Releases 下载 `bunny-loader-server-panel.zip`
-2. 解压至面板 / 服务器目录，保持目录结构
-3. 启动命令：`sh start.sh`
-4. 启动输出会显示实际端口，客户端连接 `<服务器地址>:<端口>`
-
-发布包根目录：
-
-```
-README.md        随包使用说明
-panel.conf       唯一配置文件
-start.sh         启动入口
-modctl.sh        模组管理
-parallel/        服务端与运行时
-```
-
-无需编译，无需安装开发工具链。
-
-## 配置
-
-`panel.conf` 所有配置项**留空即采用自动值**，不依赖环境变量，不包含写死的绝对路径或端口。
-
-端口解析优先级：
-
-1. 启动参数 `--port`
-2. `panel.conf` 中的 `port`
-3. 平台分配的端口（`SERVER_PORT` / `PORT` / `GAME_PORT`）
-4. 兜底值 32054，并输出提示
-
-世界目录留空时解析为包内 `parallel_data/`；填写相对路径时相对包根目录解析。不同机器、不同面板无需修改配置。
-
-## 模组管理
+1. 确认环境为 Linux + **.NET 10** 运行时（`Microsoft.NETCore.App 10.x`）。
+2. 将 v0.0.1-beta 压缩包**解压到面板服务端目录，解压后的内容直接放在根目录**，不要再包一层目录。
+3. 通过面板或环境变量启动：
 
 ```sh
-sh modctl.sh status
-sh modctl.sh install   模组.bl      # 安装；同名再次执行即更新
-sh modctl.sh uninstall 模组名
-sh modctl.sh sync                   # 重算顺序锁并刷新权威清单
-sh modctl.sh align     <权威清单>   # 客户端侧按清单对齐
+# start.sh 支持 SERVER_PORT 或 PORT；不会写死端口
+SERVER_PORT=<面板分配的端口> ./start.sh
+
+# 首次启动会在 server-data/Worlds/ 自动生成 World.wld（可用 WORLD_NAME、WORLD_SIZE 调整）
 ```
 
-每次变更自动执行：整套备份 → 落盘 / 归档 → 重算指纹 → 刷新清单 → 提示客户端重新对齐。
+4. 首次启动没有世界存档时会自动创建世界；之后再次启动会加载该世界。日志位于 `server/bin/tModLoader-Logs/server.log`。
+5. 当前发行包**没有开启模组校验**（`mods: []`、`enforceBunnyMods: false`）；普通 `tModLoader` 的 `.tmod` 会在启动前被 `start.sh` 拒绝。
 
-命令面板支持 `/help`（全表）、`/help install`（单条）、`/help 备份`（检索）；创世向导为整屏换页式选单。
+配置方式、协议细节、模拟测试结果和已知限制见 [`docs/README.md`](docs/README.md)，主要文件：
 
-## 一致性设计
+- [`docs/协议与校验.md`](docs/协议与校验.md)：柠版 proof、68 号消息模组清单、`NingServerCompat.json` 字段、普通 tModLoader 模组拒绝规则。
+- [`docs/版本说明.md`](docs/版本说明.md)：v0.0.1-beta 发行范围与验证摘要。
+- [`docs/免责声明.md`](docs/免责声明.md)：完整免责声明与使用限制。
+- [`docs/验证记录-20261226.txt`](docs/验证记录-20261226.txt)：本机测试记录及未验证项。
 
-模组实体按加载顺序分配运行时编号，并写入 `.wld` 与 `.tiles.bl` / `.npcs.bl`。顺序或版本不一致会导致编号错位：轻则入服被拒，重则既有世界的物品数据损坏。
+## 仓库结构
 
-因此本项目**不放宽入服校验**，而是在入服前消除差异：
+```text
+README.md                  项目说明（本文件）
+LICENSE                    本项目 MIT 许可
+THIRD_PARTY_NOTICE.md      第三方内容与许可说明
+start.sh                   面板环境启动脚本
+docs/                      协议、版本、免责声明和验证记录
+source/                    兼容层源码、tModLoader 改动文件、配置副本
+source/build-tools/        开发期维护工具与模拟客户端（非运行必需）
+```
 
-- 服务端预检通过后导出权威清单（逐项 uid / version 与摘要）
-- 客户端在连接前依据清单对齐本地顺序
-- 缺少模组文件时明确列出缺失项，而非无提示拒绝
-- 顺序锁在世界加载前比对；不一致时拒绝启动，避免静默写坏存档
+本仓库是源码与文档仓库，**不存放** Terraria 服务端二进制、tModLoader 二进制、模组或世界存档；这些运行文件由 Releases 压缩包提供。运行包与源代码的关系见 [`source/README.md`](source/README.md)。
 
-备份与顺序锁均覆盖 `.wld`、两个 sidecar 与人物文件，按整套执行。
+## 功能概览
 
-## 架构与实现边界
+- **柠版协议兼容**：支持协议 1/2 服务端证明帧、客户端 proof 校验与 68 号消息 `bunnyloader-sync:` 模组清单。
+- **模组一致性校验**：服务端可配置 `mods` 列表，按顺序比较数量、`uid` 与 `version`；不一致时下发 `sync-plan` 并拒绝加入。
+- **`.bl` 兼容门面**：用 `BunnyLoader` 兼容程序集承接 `.bl` 转换包的 API 引用；当前仅验证过 C# 模组的静态加载流程，不代表完整玩法兼容。
+- **面板服适配**：`start.sh` 使用环境变量传入端口、支持首次自动建世界，解压后的根目录直接作为服务端目录。
+- **无内置模组**：默认服务端不加载任何模组；如需校验或加载模组，参见 `docs/协议与校验.md` 和 `source/README.md`。
 
-- **清单校验**：客户端 UUID 消息承载的模组清单，逐项比对 uid 与 version
-- **模组帧**：统一私有通道 `0xB17E`，按模组 uid 分派；在原版世界 / NPC / 投射物帧之后追加
-- **挂接位置**：出站 `SendData` 与入站 `ProcessData` 两侧；私有帧不透传至官方二进制
-- **存档**：世界文件由官方服写入；sidecar 与人物文件由扩展层管理（当前仅锁 + 备份）
+## 验证与已知限制
 
-## 路线图
+截至 v0.0.1-beta，已完成的验证主要是**本机 Linux arm64 + .NET 10** 环境下的模拟客户端测试（握手、模组校验、自动建世界、普通 `.tmod` 拒绝），以及单一 C# 灾厄转换包的加载调查。**没有**在真实柠版启动器客户端或真机游戏上验证，也没有在 x86_64 面板主机上实测。其他模组、`.bl` 转换包的完整兼容性和玩法表现未逐个验证。
 
-- [x] 阶段 0：协议分析 + 只读握手探针
-- [x] v0.9：三层集成、模组层、顺序对齐、装卸 / 命令 / 备份
-- [ ] 真机终裁：客户端对下行模组帧的兼容性验证
-- [ ] sidecar 运行时写入与扩展实体状态回写
-- [ ] 账号存档权威归属与多实例并存
-- [ ] 上游启动器 build 变更后的重绑与存档迁移
+完整说明请以 [`docs/免责声明.md`](docs/免责声明.md) 和 [`docs/版本说明.md`](docs/版本说明.md) 为准。
 
-## 已知限制
+## 源码与重建
 
-- 下行模组帧的真机兼容性未确认，见路线图
-- 伤害、AI 与增益仍由官方世界层按原版规则处理
-- 当前锁定启动器 301720；上游换版本需整包重绑与存档迁移
-- 本项目为非官方实现，与 Re-Logic 及 BunnyLoader 作者无关联
+- `source/README.md` 说明如何从 tModLoader 1.4.6 服务端源码和本仓库的兼容层重新生成服务端。
+- `source/build-tools/` 保留了开发期的 `facadegen`、`facadecomplete`、`staticfix`、`modfix`、打包脚本和 `ning_*.py` 模拟客户端；详见其中的 `README.md`。这些工具不是运行服务端所必需的。
 
-## 参与测试
+## 许可
 
-提交 issue 时建议包含：
+本项目自己编写的源码、脚本和文档采用 [MIT License](LICENSE) 开源。
 
-- **环境**：面板 / 系统、客户端版本、启动器 build
-- **复现**：启动命令，以及客户端连入后的操作（如丢弃模组物品、攻击 NPC）
-- **日志**：启动输出与操作后的服务端日志片段
-- **结果**：连入成功 / 被拒绝 / 实体无响应
+本项目**不包含** Terraria、官方服务端、tModLoader 官方发行物、BunnyLoader/柠版启动器或任何模组二进制；这些内容的版权归各自权利人所有。发布压缩包中附带的第三方运行文件以及本项目对 tModLoader 的改动的许可情况，见 [`THIRD_PARTY_NOTICE.md`](THIRD_PARTY_NOTICE.md)。
 
-## 许可与第三方
-
-本项目自行编写的源码、脚本与文档以 **MIT** 许可发布，见 [LICENSE](LICENSE)。
-
-官方服务端二进制、BunnyLoader 启动器文件及第三方模组 **不在 MIT 范围内**，见 [THIRD_PARTY_NOTICE.md](THIRD_PARTY_NOTICE.md)。
+本项目是社区适配项目，与 Re-Logic、505 Games、tModLoader Team 或柠版启动器作者没有隶属关系，也不代表其官方认可。
